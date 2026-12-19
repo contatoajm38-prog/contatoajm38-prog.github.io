@@ -331,9 +331,13 @@
           <span class="txt"><b>Mouse sempre visível</b><span>Quem assiste vê seu cursor o tempo todo</span></span>
           <input type="checkbox" id="opt-cursor" checked><span class="switch"></span>
         </label>
+        <label class="toggle" style="margin:0;text-transform:none;letter-spacing:0">
+          <span class="txt"><b>Aceitar automático</b><span>Quem tem o código entra direto, sem você aprovar um por um</span></span>
+          <input type="checkbox" id="opt-auto-accept" onchange="setAutoAccept(this.checked)"><span class="switch"></span>
+        </label>
       </div>
-      <label>Áudio da transmissão</label>
-      <div class="presets" id="audio-modes" style="grid-template-columns:1fr 1fr 1fr">
+      <label>Áudio da transmissão (sempre ligado)</label>
+      <div class="presets" id="audio-modes" style="grid-template-columns:1fr 1fr">
         <button type="button" class="preset" data-audio="isolado" onclick="pickAudio('isolado',this)">
           <span class="tag">SEM DISCORD</span><b>Só o compartilhado</b>
           <span>Só o som da <b>aba</b> compartilhada (série/vídeo). Jogo instalado sai <b>mudo</b> neste modo</span>
@@ -341,10 +345,6 @@
         <button type="button" class="preset sel" data-audio="pc" onclick="pickAudio('pc',this)">
           <span class="tag">VAZA TUDO</span><b>PC inteiro</b>
           <span>É o modo que faz o <b>som do jogo instalado</b> sair. Discord aberto no PC vaza junto</span>
-        </button>
-        <button type="button" class="preset" data-audio="sem" onclick="pickAudio('sem',this)">
-          <span class="tag">MUDO</span><b>Sem áudio</b>
-          <span>Só a imagem, nenhum som é transmitido</span>
         </button>
       </div>
       <details class="guide">
@@ -397,6 +397,10 @@
               <button class="btn-main" style="width:auto;padding:13px 22px" onclick="copyInvite()">Copiar convite</button>
               <button class="btn-ghost" onclick="copyCode()">Só o código</button>
             </div>
+            <label class="toggle" style="margin:16px 0 0;text-transform:none;letter-spacing:0;text-align:left">
+              <span class="txt"><b>Aceitar automático</b><span>Quem tem o código entra direto</span></span>
+              <input type="checkbox" id="opt-auto-accept-live" onchange="setAutoAccept(this.checked)"><span class="switch"></span>
+            </label>
           </div>
           <div class="panel">
             <h3>Pedidos de entrada</h3>
@@ -621,7 +625,7 @@ function captureConstraints(){
   const h = preset === "leve" ? 720 : 1080;
   const fps = preset === "jogo" ? 60 : 30;
   const wantCursor = $("opt-cursor").checked;
-  const wantAudio = audioMode !== "sem";
+  const wantAudio = true;
   return {
     video: {
       width:{ideal:Math.round(h*16/9)}, height:{ideal:h},
@@ -629,10 +633,10 @@ function captureConstraints(){
       cursor: wantCursor ? "always" : "never",
       displaySurface: preset === "jogo" ? "monitor" : undefined
     },
-    audio: wantAudio ? {
+    audio: {
       echoCancellation: false, noiseSuppression: false, autoGainControl: false,
       suppressLocalAudioPlayback: false, restrictOwnAudio: audioMode === "isolado"
-    } : false,
+    },
     surfaceSwitching: "include",
     selfBrowserSurface: "exclude",
     systemAudio: audioMode === "pc" ? "include" : "exclude",
@@ -660,6 +664,13 @@ async function startHost(){
   } catch(e){
     btn.disabled = false; btn.textContent = "Escolher tela e transmitir";
     if (e && e.name !== "NotAllowedError") toast("Não consegui capturar a tela: " + e.message);
+    return;
+  }
+  if (!stream.getAudioTracks().length){
+    stream.getTracks().forEach(t => t.stop());
+    btn.disabled = false; btn.textContent = "Escolher tela e transmitir";
+    toast("Transmissão bloqueada: a captura veio SEM ÁUDIO. Compartilhe a tela inteira e marque Compartilhar áudio.");
+    showPickerGuide("start");
     return;
   }
   host = { peer:null, stream, code:makeCode(), viewers:new Map(), startedAt:Date.now(), timer:null, silentAudioTrack:null };
@@ -750,6 +761,12 @@ async function swapCapture(){
     return;
   }
   if (!host){ newStream.getTracks().forEach(t => t.stop()); return; }
+  if (!newStream.getAudioTracks().length){
+    newStream.getTracks().forEach(t => t.stop());
+    toast("Troca recusada: a nova captura veio SEM ÁUDIO. A transmissão continua como estava.");
+    showPickerGuide("swap");
+    return;
+  }
   const oldStream = host.stream;
   const newVideo = newStream.getVideoTracks()[0];
   const newAudio = newStream.getAudioTracks()[0] || silentAudioTrack();
@@ -798,6 +815,21 @@ function openHostPeer(tries){
   });
 }
 
+let autoAccept = false;
+function setAutoAccept(on){
+  autoAccept = !!on;
+  const a = $("opt-auto-accept"), b = $("opt-auto-accept-live");
+  if (a) a.checked = autoAccept;
+  if (b) b.checked = autoAccept;
+  if (autoAccept && host){
+    [...host.viewers.entries()].forEach(([id, entry]) => {
+      if (entry.status === "pending") approveViewer(id);
+    });
+    toast("Aceitar automático ligado: quem tem o código entra direto.");
+  } else if (!autoAccept){
+    toast("Aceitar automático desligado: você aprova cada entrada.");
+  }
+}
 function onViewerRequest(conn){
   const entry = { name:"Alguém", conn, call:null, status:"pending" };
   host.viewers.set(conn.peer, entry);
@@ -805,9 +837,14 @@ function onViewerRequest(conn){
     if (!host || !data) return;
     if (data.type === "hello"){
       entry.name = String(data.name || "Alguém").slice(0,30) || "Alguém";
-      conn.send({ type:"waiting" });
-      renderHostLists();
-      toast(entry.name + " quer assistir. Aprove ou recuse na lista.");
+      if (autoAccept){
+        approveViewer(conn.peer);
+        toast(entry.name + " entrou (aceitar automático).");
+      } else {
+        conn.send({ type:"waiting" });
+        renderHostLists();
+        toast(entry.name + " quer assistir. Aprove ou recuse na lista.");
+      }
     } else if (data.type === "chat" && entry.status === "watching"){
       const text = String(data.text||"").slice(0,300); if (!text) return;
       addChat("host-chat", entry.name, text, false);
