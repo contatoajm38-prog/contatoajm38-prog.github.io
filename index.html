@@ -203,6 +203,25 @@
     font-weight:900;color:#171204;background:linear-gradient(135deg,var(--gold2),var(--gold));
     box-shadow:0 8px 20px rgba(212,175,55,.35);border:2px solid rgba(255,255,255,.25)}
   .rights{color:var(--gold2);font-weight:800;letter-spacing:.06em}
+  .overlay{position:fixed;inset:0;z-index:80;display:none;place-items:center;padding:18px;
+    background:rgba(4,6,14,.78);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px)}
+  .overlay.on{display:grid}
+  .overlay-card{max-width:520px;width:100%;background:linear-gradient(180deg,#141a33,#0d1124);
+    border:1px solid rgba(212,175,55,.4);border-radius:24px;padding:28px;
+    box-shadow:0 30px 80px rgba(0,0,0,.6)}
+  .overlay-card h2{margin:0 0 6px;font-size:24px}
+  .overlay-card p{color:var(--muted);line-height:1.55;margin:0 0 18px}
+  .step{display:flex;gap:13px;align-items:flex-start;padding:13px 15px;border-radius:15px;
+    background:rgba(0,0,0,.32);border:1px solid var(--line);margin-bottom:10px;line-height:1.5}
+  .step .n{flex:none;width:27px;height:27px;border-radius:50%;display:grid;place-items:center;
+    font-weight:900;font-size:14px;color:#171204;background:linear-gradient(135deg,var(--gold2),var(--gold))}
+  .fake-check{display:inline-flex;align-items:center;gap:8px;margin-top:7px;padding:7px 12px;
+    border-radius:9px;background:rgba(46,230,168,.12);border:1px solid rgba(46,230,168,.5);
+    color:#b9f5df;font-weight:800;font-size:13.5px}
+  .fake-check i{width:17px;height:17px;border-radius:5px;display:grid;place-items:center;
+    background:var(--mint);color:#06251a;font-style:normal;font-size:13px;font-weight:900}
+  .overlay-actions{display:flex;gap:10px;margin-top:20px}
+  .overlay-actions .btn-main{flex:1}
   footer{margin-top:44px;text-align:center;color:#5d6690;font-size:12.5px;line-height:1.7}
 </style>
 </head>
@@ -341,7 +360,7 @@
       </div>
       <div class="tip"><b>Vai transmitir jogo?</b> Use o Modo Jogo e, na janela de escolha, compartilhe a <b>tela inteira</b> — jogo em tela cheia exclusiva não aparece quando você compartilha só a janela dele. Se ficar preto ou o <b>mouse sumir</b>, coloque o jogo em <b>janela sem bordas</b> (borderless) nas configurações dele: visualmente é tela cheia, a captura funciona sempre e o cursor aparece — em tela cheia exclusiva o próprio jogo esconde o mouse, e nenhum app de navegador consegue mostrar o que o jogo escondeu.</div>
       <div style="height:20px"></div>
-      <button class="btn-main" id="btn-start-host" onclick="startHost()">Escolher tela e transmitir</button>
+      <button class="btn-main" id="btn-start-host" onclick="showPickerGuide()">Escolher tela e transmitir</button>
     </div>
 
     <div id="host-live" style="display:none">
@@ -461,6 +480,17 @@
   <footer>TELA PRIVE · transmissão direta e criptografada entre aparelhos<br>O código muda a cada transmissão e nada fica gravado.<br><span class="rights">© 2026 ALISSONJM · Todos os direitos reservados</span></footer>
 </div>
 
+<div class="overlay" id="picker-guide" role="dialog" aria-modal="true">
+  <div class="overlay-card">
+    <h2 id="guide-title">Na janela do Chrome, faz assim:</h2>
+    <p id="guide-sub">É aqui que quase todo mundo erra e a transmissão sai muda.</p>
+    <div id="guide-steps"></div>
+    <div class="overlay-actions">
+      <button type="button" class="btn-ghost" onclick="hidePickerGuide()">Voltar</button>
+      <button type="button" class="btn-main" onclick="hidePickerGuide(); startHost()">Entendi, escolher tela</button>
+    </div>
+  </div>
+</div>
 <div id="toast"></div>
 
 <script>
@@ -555,6 +585,31 @@ function pickPreset(name, el){
   document.querySelectorAll("#presets .preset").forEach(p => p.classList.toggle("sel", p === el));
   if (name === "jogo"){ $("opt-cursor").checked = true; }
 }
+function showPickerGuide(){
+  const steps = $("guide-steps");
+  if (audioMode === "pc"){
+    $("guide-sub").textContent = "Jogo com som só sai assim. Se compartilhar a janela do jogo, vem mudo.";
+    steps.innerHTML =
+      '<div class="step"><span class="n">1</span><div>Clique na aba <b>Tela inteira</b> (não em Janela, não em Guias)</div></div>' +
+      '<div class="step"><span class="n">2</span><div>Selecione o seu <b>monitor</b></div></div>' +
+      '<div class="step"><span class="n">3</span><div>Marque a caixinha do áudio, no canto de baixo da janela:<br><span class="fake-check"><i>✓</i> Compartilhar áudio</span></div></div>' +
+      '<div class="step"><span class="n">4</span><div>Clique em <b>Compartilhar</b>. Pronto: imagem e som do jogo</div></div>';
+  } else if (audioMode === "isolado"){
+    $("guide-sub").textContent = "Pra série/vídeo com som isolado, compartilha a aba — não a tela.";
+    steps.innerHTML =
+      '<div class="step"><span class="n">1</span><div>Clique na aba <b>Guias</b> (ou Chrome Tab)</div></div>' +
+      '<div class="step"><span class="n">2</span><div>Selecione a <b>aba do vídeo/série</b></div></div>' +
+      '<div class="step"><span class="n">3</span><div>Marque a caixinha do áudio, no canto de baixo da janela:<br><span class="fake-check"><i>✓</i> Compartilhar áudio da guia</span></div></div>' +
+      '<div class="step"><span class="n">4</span><div>Clique em <b>Compartilhar</b>. Sai só o som da série</div></div>';
+  } else {
+    $("guide-sub").textContent = "Transmissão sem áudio: é só escolher o que compartilhar.";
+    steps.innerHTML =
+      '<div class="step"><span class="n">1</span><div>Escolha <b>Tela inteira</b>, uma janela ou uma aba</div></div>' +
+      '<div class="step"><span class="n">2</span><div>Clique em <b>Compartilhar</b></div></div>';
+  }
+  $("picker-guide").classList.add("on");
+}
+function hidePickerGuide(){ $("picker-guide").classList.remove("on"); }
 async function startHost(){
   const btn = $("btn-start-host"); btn.disabled = true; btn.textContent = "Aguardando você escolher a tela...";
   const h = preset === "leve" ? 720 : 1080;
@@ -572,7 +627,7 @@ async function startHost(){
       },
       audio: wantAudio ? {
         echoCancellation: false, noiseSuppression: false, autoGainControl: false,
-        suppressLocalAudioPlayback: false, restrictOwnAudio: true
+        suppressLocalAudioPlayback: false, restrictOwnAudio: audioMode === "isolado"
       } : false,
       surfaceSwitching: "include",
       selfBrowserSurface: "exclude",
@@ -611,7 +666,7 @@ function diagnoseAudio(stream, surface){
     warn.style.display = "none";
     $("audio-label").textContent = "Sem áudio";
   } else if (!hasAudio){
-    warn.innerHTML = "<b>Sem áudio nesta captura.</b> Quem assistir não vai ouvir nada. Causas comuns: você compartilhou a <b>janela do jogo</b> (o Chrome não entrega o som isolado de jogo de PC) ou não marcou a caixinha <b>“Compartilhar áudio”</b> na janela de escolha. Pra ter som: toque em <b>Trocar captura</b>, use o modo <b>PC inteiro</b>, compartilhe a <b>tela inteira</b> e marque o áudio — sabendo que o Discord vaza junto, a menos que o Discord esteja no celular ou em outra saída de som (guia na tela de preparo).";
+    warn.innerHTML = "<b>Sem áudio nesta captura.</b> Quem assistir não vai ouvir nada. Causas comuns: você compartilhou a <b>janela do jogo</b> (o Chrome não entrega o som isolado de jogo de PC) ou não marcou a caixinha <b>“Compartilhar áudio”</b> na janela de escolha. Pra ter som: toque em <b>Trocar captura</b>, use o modo <b>PC inteiro</b>, compartilhe a <b>tela inteira</b> e marque o áudio — sabendo que o Discord vaza junto, a menos que o Discord esteja no celular ou em outra saída de som (guia na tela de preparo).<br><br><button class=\"btn-main\" style=\"width:auto;padding:12px 20px\" onclick=\"restartCapture()\">Trocar captura agora</button>";
     warn.style.display = "block";
     $("audio-label").textContent = "Sem áudio";
   } else if (surface === "browser"){
