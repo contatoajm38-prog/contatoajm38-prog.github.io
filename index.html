@@ -384,7 +384,7 @@
               <span class="spacer"></span>
               <span class="meta" id="audio-label">Áudio</span>
               <span class="meter"><i id="audio-meter"></i></span>
-              <button class="btn-ghost btn-small" onclick="restartCapture()">Trocar captura</button>
+              <button class="btn-ghost btn-small" onclick="showPickerGuide('swap')">Trocar tela</button>
             </div>
           </div>
         </div>
@@ -487,7 +487,7 @@
     <div id="guide-steps"></div>
     <div class="overlay-actions">
       <button type="button" class="btn-ghost" onclick="hidePickerGuide()">Voltar</button>
-      <button type="button" class="btn-main" onclick="hidePickerGuide(); startHost()">Entendi, escolher tela</button>
+      <button type="button" class="btn-main" id="guide-confirm" onclick="confirmPickerGuide()">Entendi, escolher tela</button>
     </div>
   </div>
 </div>
@@ -585,7 +585,10 @@ function pickPreset(name, el){
   document.querySelectorAll("#presets .preset").forEach(p => p.classList.toggle("sel", p === el));
   if (name === "jogo"){ $("opt-cursor").checked = true; }
 }
-function showPickerGuide(){
+let guideAction = "start";
+function showPickerGuide(action){
+  guideAction = action || "start";
+  $("guide-confirm").textContent = guideAction === "swap" ? "Entendi, trocar tela" : "Entendi, escolher tela";
   const steps = $("guide-steps");
   if (audioMode === "pc"){
     $("guide-sub").textContent = "Jogo com som só sai assim. Se compartilhar a janela do jogo, vem mudo.";
@@ -610,40 +613,34 @@ function showPickerGuide(){
   $("picker-guide").classList.add("on");
 }
 function hidePickerGuide(){ $("picker-guide").classList.remove("on"); }
-async function startHost(){
-  const btn = $("btn-start-host"); btn.disabled = true; btn.textContent = "Aguardando você escolher a tela...";
+function confirmPickerGuide(){
+  hidePickerGuide();
+  if (guideAction === "swap") swapCapture(); else startHost();
+}
+function captureConstraints(){
   const h = preset === "leve" ? 720 : 1080;
   const fps = preset === "jogo" ? 60 : 30;
   const wantCursor = $("opt-cursor").checked;
   const wantAudio = audioMode !== "sem";
-  let stream;
-  try {
-    stream = await navigator.mediaDevices.getDisplayMedia({
-      video: {
-        width:{ideal:Math.round(h*16/9)}, height:{ideal:h},
-        frameRate:{ideal:fps, max:fps},
-        cursor: wantCursor ? "always" : "never",
-        displaySurface: preset === "jogo" ? "monitor" : undefined
-      },
-      audio: wantAudio ? {
-        echoCancellation: false, noiseSuppression: false, autoGainControl: false,
-        suppressLocalAudioPlayback: false, restrictOwnAudio: audioMode === "isolado"
-      } : false,
-      surfaceSwitching: "include",
-      selfBrowserSurface: "exclude",
-      systemAudio: audioMode === "pc" ? "include" : "exclude",
-      windowAudio: audioMode === "pc" ? "system" : "window"
-    });
-  } catch(e){
-    btn.disabled = false; btn.textContent = "Escolher tela e transmitir";
-    if (e && e.name !== "NotAllowedError") toast("Não consegui capturar a tela: " + e.message);
-    return;
-  }
-  host = { peer:null, stream, code:makeCode(), viewers:new Map(), startedAt:Date.now(), timer:null };
-  $("host-setup").style.display = "none";
-  $("host-live").style.display = "block";
+  return {
+    video: {
+      width:{ideal:Math.round(h*16/9)}, height:{ideal:h},
+      frameRate:{ideal:fps, max:fps},
+      cursor: wantCursor ? "always" : "never",
+      displaySurface: preset === "jogo" ? "monitor" : undefined
+    },
+    audio: wantAudio ? {
+      echoCancellation: false, noiseSuppression: false, autoGainControl: false,
+      suppressLocalAudioPlayback: false, restrictOwnAudio: audioMode === "isolado"
+    } : false,
+    surfaceSwitching: "include",
+    selfBrowserSurface: "exclude",
+    systemAudio: audioMode === "pc" ? "include" : "exclude",
+    windowAudio: audioMode === "pc" ? "system" : "window"
+  };
+}
+function applyCaptureUI(stream){
   $("host-preview").srcObject = stream;
-  $("host-code").textContent = "····-····";
   const track = stream.getVideoTracks()[0];
   const st = track.getSettings();
   const surfaceLabel = { monitor:"tela inteira", window:"janela", browser:"aba" }[st.displaySurface] || "tela";
@@ -651,8 +648,26 @@ async function startHost(){
     (stream.getAudioTracks().length ? " · com áudio" : " · sem áudio") + " · prévia só sua";
   $("surface-warn").style.display = (st.displaySurface && st.displaySurface !== "monitor") ? "block" : "none";
   diagnoseAudio(stream, st.displaySurface);
+  track.addEventListener("ended", ()=>{
+    if (host && host.stream === stream) stopHost(true);
+  });
+}
+async function startHost(){
+  const btn = $("btn-start-host"); btn.disabled = true; btn.textContent = "Aguardando você escolher a tela...";
+  let stream;
+  try {
+    stream = await navigator.mediaDevices.getDisplayMedia(captureConstraints());
+  } catch(e){
+    btn.disabled = false; btn.textContent = "Escolher tela e transmitir";
+    if (e && e.name !== "NotAllowedError") toast("Não consegui capturar a tela: " + e.message);
+    return;
+  }
+  host = { peer:null, stream, code:makeCode(), viewers:new Map(), startedAt:Date.now(), timer:null, silentAudioTrack:null };
+  $("host-setup").style.display = "none";
+  $("host-live").style.display = "block";
+  $("host-code").textContent = "····-····";
+  applyCaptureUI(stream);
   updateInviteHint();
-  track.addEventListener("ended", ()=>{ if (host) stopHost(true); });
   host.timer = setInterval(()=>{ if (host) $("host-timer").textContent = fmtTime(Math.floor((Date.now()-host.startedAt)/1000)); }, 1000);
   openHostPeer(0);
   renderHostLists();
@@ -666,7 +681,7 @@ function diagnoseAudio(stream, surface){
     warn.style.display = "none";
     $("audio-label").textContent = "Sem áudio";
   } else if (!hasAudio){
-    warn.innerHTML = "<b>Sem áudio nesta captura.</b> Quem assistir não vai ouvir nada. Causas comuns: você compartilhou a <b>janela do jogo</b> (o Chrome não entrega o som isolado de jogo de PC) ou não marcou a caixinha <b>“Compartilhar áudio”</b> na janela de escolha. Pra ter som: toque em <b>Trocar captura</b>, use o modo <b>PC inteiro</b>, compartilhe a <b>tela inteira</b> e marque o áudio — sabendo que o Discord vaza junto, a menos que o Discord esteja no celular ou em outra saída de som (guia na tela de preparo).<br><br><button class=\"btn-main\" style=\"width:auto;padding:12px 20px\" onclick=\"restartCapture()\">Trocar captura agora</button>";
+    warn.innerHTML = "<b>Sem áudio nesta captura.</b> Quem assistir não vai ouvir nada. Causas comuns: você compartilhou a <b>janela do jogo</b> (o Chrome não entrega o som isolado de jogo de PC) ou não marcou a caixinha <b>“Compartilhar áudio”</b> na janela de escolha. Pra ter som: toque em <b>Trocar tela</b> (não desliga a transmissão nem muda o código), compartilhe a <b>tela inteira</b> e marque o áudio — sabendo que o Discord vaza junto, a menos que o Discord esteja no celular ou em outra saída de som (guia na tela de preparo).<br><br><button class=\"btn-main\" style=\"width:auto;padding:12px 20px\" onclick=\"showPickerGuide('swap')\">Trocar tela agora (sem desligar)</button>";
     warn.style.display = "block";
     $("audio-label").textContent = "Sem áudio";
   } else if (surface === "browser"){
@@ -706,10 +721,55 @@ function stopMeter(){
   if (meterCtx){ try { meterCtx.close(); } catch(e){} meterCtx = null; }
   const bar = $("audio-meter"); if (bar) bar.style.width = "0%";
 }
-function restartCapture(){
-  stopHost(false);
-  goHost();
-  toast("Escolha o modo de áudio e transmita de novo. O código novo aparece na tela.");
+function silentAudioTrack(){
+  if (host.silentAudioTrack && host.silentAudioTrack.readyState === "live") return host.silentAudioTrack;
+  try {
+    const ctx = new (window.AudioContext || window.webkitAudioContext)();
+    const dest = ctx.createMediaStreamDestination();
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain(); gain.gain.value = 0;
+    osc.connect(gain); gain.connect(dest); osc.start();
+    host.silentAudioTrack = dest.stream.getAudioTracks()[0];
+  } catch(e){ host.silentAudioTrack = null; }
+  return host.silentAudioTrack;
+}
+function callStream(){
+  // Sempre entrega video + audio (silencioso se a captura veio muda),
+  // pra troca de tela conseguir ligar o som depois sem renegociar.
+  const video = host.stream.getVideoTracks()[0];
+  const audio = host.stream.getAudioTracks()[0] || silentAudioTrack();
+  return new MediaStream(audio ? [video, audio] : [video]);
+}
+async function swapCapture(){
+  if (!host) return;
+  let newStream;
+  try {
+    newStream = await navigator.mediaDevices.getDisplayMedia(captureConstraints());
+  } catch(e){
+    toast("Troca cancelada — a transmissão continua como estava.");
+    return;
+  }
+  if (!host){ newStream.getTracks().forEach(t => t.stop()); return; }
+  const oldStream = host.stream;
+  const newVideo = newStream.getVideoTracks()[0];
+  const newAudio = newStream.getAudioTracks()[0] || silentAudioTrack();
+  let trocou = 0;
+  for (const entry of host.viewers.values()){
+    if (entry.status !== "watching" || !entry.call || !entry.call.peerConnection) continue;
+    for (const sender of entry.call.peerConnection.getSenders()){
+      try {
+        if (sender.track && sender.track.kind === "video" && newVideo){ await sender.replaceTrack(newVideo); trocou++; }
+        else if (sender.track && sender.track.kind === "audio"){ await sender.replaceTrack(newAudio || null); }
+      } catch(e){}
+    }
+  }
+  host.stream = newStream;
+  applyCaptureUI(newStream);
+  oldStream.getTracks().forEach(t => t.stop());
+  broadcast({ type:"chat", from:"TELA PRIVE", text:"Quem transmite trocou a tela." });
+  toast(trocou || !host.viewers.size
+    ? "Tela trocada! Código, espectadores e chat continuam os mesmos."
+    : "Tela trocada na sua prévia. Quem entrar agora já vê a nova.");
 }
 function openHostPeer(tries){
   if (!host) return;
@@ -763,7 +823,7 @@ function approveViewer(peerId){
   const entry = host.viewers.get(peerId); if (!entry) return;
   entry.status = "watching";
   entry.conn.send({ type:"approved" });
-  const call = host.peer.call(peerId, host.stream);
+  const call = host.peer.call(peerId, callStream());
   entry.call = call;
   call.on("close", ()=> removeViewer(peerId));
   call.on("error", ()=> removeViewer(peerId));
