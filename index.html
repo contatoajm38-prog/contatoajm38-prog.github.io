@@ -739,7 +739,8 @@ const ICE = { iceServers: [
   { urls: "stun:stun1.l.google.com:19302" },
   { urls: "stun:stun2.l.google.com:19302" },
   { urls: "turn:openrelay.metered.ca:80", username: "openrelayproject", credential: "openrelayproject" },
-  { urls: "turn:openrelay.metered.ca:443", username: "openrelayproject", credential: "openrelayproject" }
+  { urls: "turn:openrelay.metered.ca:443", username: "openrelayproject", credential: "openrelayproject" },
+  { urls: "turn:openrelay.metered.ca:443?transport=tcp", username: "openrelayproject", credential: "openrelayproject" }
 ]};
 const $ = id => document.getElementById(id);
 let toastTimer = null;
@@ -1235,7 +1236,14 @@ function connectViewer(){
     if (!viewer || viewer.peer !== peer) return;
     const conn = peer.connect(PREFIX + code.toLowerCase(), { reliable:true });
     viewer.conn = conn;
-    conn.on("open", ()=> conn.send({ type:"hello", name }));
+    conn.on("open", ()=>{
+      conn.send({ type:"hello", name });
+      clearInterval(viewer.helloTimer);
+      viewer.helloTimer = setInterval(()=>{
+        if (!viewer || viewer.state !== "connecting"){ clearInterval(viewer && viewer.helloTimer); return; }
+        try{ conn.send({ type:"hello", name }); }catch(e){}
+      }, 3000);
+    });
     conn.on("data", data => {
       if (!viewer || !data) return;
       if (data.type === "waiting"){
@@ -1267,7 +1275,7 @@ function connectViewer(){
     });
   });
   peer.on("call", call => {
-    if (!viewer || (viewer.state !== "approved" && viewer.state !== "waiting")){ try{call.close();}catch(e){} return; }
+    if (!viewer || viewer.state === "watching"){ try{call.close();}catch(e){} return; }
     viewer.call = call;
     call.answer();
     call.on("stream", stream => {
