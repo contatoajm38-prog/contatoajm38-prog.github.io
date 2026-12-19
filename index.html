@@ -104,6 +104,7 @@
   .preset{text-align:left;padding:15px;border-radius:15px;background:rgba(0,0,0,.30);
     border:1.5px solid var(--line);color:var(--text)}
   .preset b{display:block;font-size:15px;margin-bottom:3px}
+  .preset span b{display:inline;font-size:inherit;margin:0}
   .preset span{font-size:12.5px;color:var(--muted);line-height:1.45;display:block}
   .preset .tag{display:inline-block;font-size:10.5px;font-weight:900;letter-spacing:.1em;color:#171204;
     background:linear-gradient(92deg,var(--gold2),var(--gold));border-radius:6px;padding:2.5px 7px;margin-bottom:8px}
@@ -277,14 +278,26 @@
 
     <div id="host-setup" class="card" style="max-width:680px;margin:0 auto">
       <h2 style="margin-top:0">Preparar transmissão</h2>
-      <p>Escolha o modo e clique em transmitir. Na janela do Chrome, <b>marque a caixinha “Compartilhar áudio”</b> — sem ela, a transmissão sai muda.</p>
+      <p>Escolha o que você vai transmitir que eu já deixo tudo configurado. Na janela do Chrome, <b>marque a caixinha “Compartilhar áudio”</b> — sem ela, a transmissão sai muda.</p>
+      <label>O que você vai transmitir?</label>
+      <div class="presets" id="what" style="grid-template-columns:1fr 1fr">
+        <button type="button" class="preset sel" data-what="jogo" onclick="pickWhat('jogo',this)">
+          <span class="tag">GAMEPLAY</span><b>Jogo no PC</b>
+          <span>1080p · 60fps com o som do jogo. Compartilhe a <b>tela inteira</b></span>
+        </button>
+        <button type="button" class="preset" data-what="serie" onclick="pickWhat('serie',this)">
+          <span class="tag">SÉRIE / VÍDEO</span><b>Aba do navegador</b>
+          <span>Som só da aba, isolado. Compartilhe a <b>aba</b> do vídeo</span>
+        </button>
+      </div>
+      <div class="tip" id="what-guide" style="margin-top:12px"><b>Jogo no PC:</b> o navegador só pega o som do jogo instalado capturando o PC inteiro — então, se o Discord estiver aberto no PC, ele vaza junto. Pra não vazar, entra na call pelo <b>celular com fone</b>. E pro <b>mouse aparecer</b>, coloca o jogo em <b>janela sem bordas</b> (borderless): em tela cheia exclusiva o jogo esconde o cursor e a captura não tem o que mostrar.</div>
       <label>Modo de transmissão</label>
       <div class="presets" id="presets">
-        <button type="button" class="preset" data-preset="jogo" onclick="pickPreset('jogo',this)">
+        <button type="button" class="preset sel" data-preset="jogo" onclick="pickPreset('jogo',this)">
           <span class="tag">PRA JOGO</span><b>Modo Jogo</b>
           <span>1080p · 60fps, mouse sempre visível e tela inteira já sugerida</span>
         </button>
-        <button type="button" class="preset sel" data-preset="padrao" onclick="pickPreset('padrao',this)">
+        <button type="button" class="preset" data-preset="padrao" onclick="pickPreset('padrao',this)">
           <span class="tag">RECOMENDADO</span><b>Padrão</b>
           <span>1080p · 30fps, nítido pra tela, vídeo e trabalho</span>
         </button>
@@ -302,13 +315,13 @@
       </div>
       <label>Áudio da transmissão</label>
       <div class="presets" id="audio-modes" style="grid-template-columns:1fr 1fr 1fr">
-        <button type="button" class="preset sel" data-audio="isolado" onclick="pickAudio('isolado',this)">
+        <button type="button" class="preset" data-audio="isolado" onclick="pickAudio('isolado',this)">
           <span class="tag">SEM DISCORD</span><b>Só o compartilhado</b>
-          <span>Só o som da aba/janela escolhida. Discord e o resto do PC ficam fora</span>
+          <span>Só o som da <b>aba</b> compartilhada (série/vídeo). Jogo instalado sai <b>mudo</b> neste modo</span>
         </button>
-        <button type="button" class="preset" data-audio="pc" onclick="pickAudio('pc',this)">
+        <button type="button" class="preset sel" data-audio="pc" onclick="pickAudio('pc',this)">
           <span class="tag">VAZA TUDO</span><b>PC inteiro</b>
-          <span>Todo o som do PC, incluindo Discord, música e notificações</span>
+          <span>É o modo que faz o <b>som do jogo instalado</b> sair. Discord aberto no PC vaza junto</span>
         </button>
         <button type="button" class="preset" data-audio="sem" onclick="pickAudio('sem',this)">
           <span class="tag">MUDO</span><b>Sem áudio</b>
@@ -326,7 +339,7 @@
       </details>
       <div class="toggles" style="display:none">
       </div>
-      <div class="tip"><b>Vai transmitir jogo?</b> Use o Modo Jogo e, na janela de escolha, compartilhe a <b>tela inteira</b> — jogo em tela cheia exclusiva não aparece quando você compartilha só a janela dele. Se mesmo assim ficar preto, coloque o jogo em <b>janela sem bordas</b> (borderless) nas configurações dele: visualmente é tela cheia e a captura funciona sempre.</div>
+      <div class="tip"><b>Vai transmitir jogo?</b> Use o Modo Jogo e, na janela de escolha, compartilhe a <b>tela inteira</b> — jogo em tela cheia exclusiva não aparece quando você compartilha só a janela dele. Se ficar preto ou o <b>mouse sumir</b>, coloque o jogo em <b>janela sem bordas</b> (borderless) nas configurações dele: visualmente é tela cheia, a captura funciona sempre e o cursor aparece — em tela cheia exclusiva o próprio jogo esconde o mouse, e nenhum app de navegador consegue mostrar o que o jogo escondeu.</div>
       <div style="height:20px"></div>
       <button class="btn-main" id="btn-start-host" onclick="startHost()">Escolher tela e transmitir</button>
     </div>
@@ -518,8 +531,20 @@ function goHost(){
   $("host-live").style.display = "none";
 }
 
-let preset = "padrao";
-let audioMode = "isolado";
+let preset = "jogo";
+let audioMode = "pc";
+function pickWhat(what, el){
+  document.querySelectorAll("#what .preset").forEach(p => p.classList.toggle("sel", p === el));
+  if (what === "jogo"){
+    pickPreset("jogo", document.querySelector('[data-preset="jogo"]'));
+    pickAudio("pc", document.querySelector('[data-audio="pc"]'));
+    $("what-guide").innerHTML = "<b>Jogo no PC:</b> o navegador só pega o som do jogo instalado capturando o PC inteiro — então, se o Discord estiver aberto no PC, ele vaza junto. Pra não vazar, entra na call pelo <b>celular com fone</b>. E pro <b>mouse aparecer</b>, coloca o jogo em <b>janela sem bordas</b> (borderless): em tela cheia exclusiva o jogo esconde o cursor e a captura não tem o que mostrar.";
+  } else {
+    pickPreset("padrao", document.querySelector('[data-preset="padrao"]'));
+    pickAudio("isolado", document.querySelector('[data-audio="isolado"]'));
+    $("what-guide").innerHTML = "<b>Série/vídeo na aba:</b> na janela do Chrome, escolha a aba <b>Guias</b>, selecione a aba do vídeo e marque <b>Compartilhar áudio da guia</b>. Sai só o som da série — Discord e o resto do PC ficam fora, sem fazer nada.";
+  }
+}
 function pickAudio(name, el){
   audioMode = name;
   document.querySelectorAll("#audio-modes .preset").forEach(p => p.classList.toggle("sel", p === el));
